@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --panel:#111827;
+      --accent:#06b6d4;
+      --muted:#94a3b8;
+      --key:#1f2937;
+      --key-press:#0ea5a4;
+      --danger:#ef4444;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:linear-gradient(180deg,var(--bg) 0%, #071024 100%);
+      color:#e6eef8;
+      padding:24px;
+    }
+
+    .calc {
+      width:320px;
+      max-width:95%;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.1));
+      border-radius:14px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.7);
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,0.03);
+    }
+
+    .display {
+      padding:18px;
+      background:rgba(255,255,255,0.02);
+      text-align:right;
+    }
+    .history {
+      font-size:13px;
+      color:var(--muted);
+      min-height:18px;
+      word-break:break-all;
+    }
+    .result {
+      font-size:32px;
+      font-weight:600;
+      margin-top:6px;
+      letter-spacing:0.5px;
+    }
+
+    .pad {
+      display:grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap:12px;
+      padding:16px;
+      background:linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.02));
+    }
+
+    button.key {
+      background:var(--key);
+      border:0;
+      padding:16px;
+      border-radius:10px;
+      font-size:18px;
+      color:#e6eef8;
+      cursor:pointer;
+      box-shadow: 0 4px 10px rgba(2,6,23,0.5);
+      user-select:none;
+    }
+    button.key:active{ transform:translateY(1px); }
+
+    button.op { background: linear-gradient(180deg,var(--panel), #0b1220); color:var(--accent); font-weight:600; }
+    button.equal { background:linear-gradient(180deg,var(--accent), #0891b2); color:#052125; font-weight:700; grid-column: span 2; }
+    button.clear { background:transparent; color:var(--danger); border:1px solid rgba(239,68,68,0.15); }
+    button.wide { grid-column: span 2; }
+
+    /* Responsive smaller buttons on tiny screens */
+    @media (max-width:340px){
+      .result{font-size:26px}
+      button.key{padding:12px;font-size:16px}
+    }
+  </style>
+</head>
+<body>
+  <div class="calc" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div class="history" id="history">&nbsp;</div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="pad" id="pad">
+      <button class="key clear" data-action="clear">C</button>
+      <button class="key" data-action="paren">()</button>
+      <button class="key" data-value="%" title="percent">%</button>
+      <button class="key op" data-value="/" title="divide">÷</button>
+
+      <button class="key" data-value="7">7</button>
+      <button class="key" data-value="8">8</button>
+      <button class="key" data-value="9">9</button>
+      <button class="key op" data-value="*" title="multiply">×</button>
+
+      <button class="key" data-value="4">4</button>
+      <button class="key" data-value="5">5</button>
+      <button class="key" data-value="6">6</button>
+      <button class="key op" data-value="-" title="minus">−</button>
+
+      <button class="key" data-value="1">1</button>
+      <button class="key" data-value="2">2</button>
+      <button class="key" data-value="3">3</button>
+      <button class="key op" data-value="+" title="plus">+</button>
+
+      <button class="key" data-value="0" class="wide">0</button>
+      <button class="key" data-value=".">.</button>
+      <button class="key equal" data-action="equals">=</button>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const historyEl = document.getElementById('history');
+      const resultEl = document.getElementById('result');
+      const pad = document.getElementById('pad');
+
+      let expr = '';      // current expression string
+      let parenOpen = false;
+
+      function safeUpdateDisplay(){
+        historyEl.textContent = expr || '\u00A0';
+        resultEl.textContent = expr ? expr : '0';
+      }
+
+      function insertValue(val){
+        expr += val;
+        safeUpdateDisplay();
+      }
+
+      function toggleParen(){
+        // simple auto-insert: if last char is a digit or ')' then insert ')', else '('
+        const last = expr.slice(-1);
+        if (last === ')' || /\d|\./.test(last)) {
+          expr += ')';
+        } else {
+          expr += '(';
+        }
+        safeUpdateDisplay();
+      }
+
+      function clearAll(){
+        expr = '';
+        safeUpdateDisplay();
+      }
+
+      function calculate(){
+        if (!expr) return;
+        // sanitize: allow digits, parentheses, spaces, operators + - * / . %
+        if (!/^[0-9+\-*/().% \t]+$/.test(expr)) {
+          resultEl.textContent = 'Invalid characters';
+          return;
+        }
+
+        // replace × and ÷ if present (UI uses symbols only, but ensure)
+        let toEval = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/%/g, '/100');
+
+        try {
+          // Use Function instead of eval for slightly safer eval
+          // But this is still evaluating arithmetic expression; input is sanitized above.
+          const fn = new Function('return (' + toEval + ')');
+          let res = fn();
+          if (typeof res === 'number' && !isFinite(res)) {
+            resultEl.textContent = 'Math error';
+            return;
+          }
+          // trim long floats
+          if (typeof res === 'number' && !Number.isInteger(res)) {
+            res = parseFloat(res.toFixed(10)); // avoid long repeating decimals
+          }
+          resultEl.textContent = String(res);
+          historyEl.textContent = expr + ' =';
+          expr = String(res); // allow chaining
+        } catch (e) {
+          resultEl.textContent = 'Error';
+        }
+      }
+
+      // click handling
+      pad.addEventListener('click', e=>{
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const v = btn.dataset.value;
+        const action = btn.dataset.action;
+
+        if (action === 'clear') { clearAll(); return; }
+        if (action === 'equals') { calculate(); return; }
+        if (action === 'paren') { toggleParen(); return; }
+
+        if (v !== undefined) {
+          insertValue(v);
+        }
+      });
+
+      // keyboard support
+      window.addEventListener('keydown', e=>{
+        if (e.key === 'Enter') { e.preventDefault(); calculate(); return; }
+        if (e.key === 'Backspace') { expr = expr.slice(0,-1); safeUpdateDisplay(); return; }
+        if (e.key === 'Escape') { clearAll(); return; }
+
+        // allow numbers and operators
+        const allowed = '0123456789+-*/().%';
+        if (allowed.includes(e.key)) {
+          insertValue(e.key);
+        }
+      });
+
+      // initialize
+      clearAll();
+    })();
+  </script>
+</body>
+</html>
